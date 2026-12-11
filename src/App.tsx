@@ -25,6 +25,7 @@ import {
 import { CodeGenerationView } from "./components/CodeGenerationView";
 import { ValidationEngineView } from "./components/ValidationEngineView";
 import { FinalOutputView } from "./components/FinalOutputView";
+import { postJson, streamSynthesize } from "./utils/api";
 
 const HISTORY_STORAGE_KEY = "algosynth_history_v1";
 
@@ -114,6 +115,9 @@ export default function App() {
 
   const [selectedLang, setSelectedLang] = useState<string>("python");
   const [isSynthesizing, setIsSynthesizing] = useState<boolean>(false);
+  const [synthesisStage, setSynthesisStage] = useState<string>(
+    "Analyzing requirements, logic constructs, and algorithm selection..."
+  );
   const [isRunningTests, setIsRunningTests] = useState<boolean>(false);
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -148,25 +152,19 @@ export default function App() {
     }
 
     setIsSynthesizing(true);
+    setSynthesisStage("Connecting to eight-layer synthesis engine...");
     setErrorMsg(null);
 
     try {
-      const res = await fetch("/api/synthesize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const synthesized = await streamSynthesize<SynthesisResult>(
+        {
           problemStatement,
           constraintsHint,
           optimizationGoal,
-        }),
-      });
+        },
+        (stage) => setSynthesisStage(stage)
+      );
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Synthesis request failed.");
-      }
-
-      const synthesized = data as SynthesisResult;
       setCurrentResult(synthesized);
       setHistory((prev) => [
         synthesized,
@@ -191,19 +189,15 @@ export default function App() {
     setErrorMsg(null);
 
     try {
-      const res = await fetch("/api/run-tests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postJson<{ executionResults: TestExecutionResult[] }>(
+        "/api/run-tests",
+        {
           javascriptCode: jsCode,
           entryFunctionName: currentResult.validation.entryFunctionName,
           testCases: updatedTestCases,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Test execution failed.");
-      }
+        },
+        15000
+      );
 
       const updatedResult: SynthesisResult = {
         ...currentResult,
@@ -214,7 +208,7 @@ export default function App() {
         validation: {
           ...currentResult.validation,
           testCases: updatedTestCases,
-          executionResults: data.executionResults as TestExecutionResult[],
+          executionResults: data.executionResults,
         },
       };
 
@@ -240,19 +234,14 @@ export default function App() {
     setErrorMsg(null);
 
     try {
-      const res = await fetch("/api/translate-language", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postJson<{ language: string; sourceCode: string }>(
+        "/api/translate-language",
+        {
           targetLanguage: language,
           title: currentResult.analysis.title,
           ilr: currentResult.ilr,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Language synthesis failed.");
-      }
+        }
+      );
 
       const updatedResult: SynthesisResult = {
         ...currentResult,
@@ -260,7 +249,7 @@ export default function App() {
           ...currentResult.code,
           extraLanguages: {
             ...(currentResult.code.extraLanguages ?? {}),
-            [language]: data.sourceCode as string,
+            [language]: data.sourceCode,
           },
         },
       };
@@ -454,6 +443,15 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveLayer("algorithm")}
+            className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeLayer === "algorithm" ? "text-slate-900 underline underline-offset-4" : ""
+            }`}
+          >
+            Complexity
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveLayer("ilr")}
             className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeLayer === "ilr" ? "text-slate-900 underline underline-offset-4" : ""
@@ -469,15 +467,6 @@ export default function App() {
             }`}
           >
             Source Code
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveLayer("validation")}
-            className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeLayer === "validation" ? "text-slate-900 underline underline-offset-4" : ""
-            }`}
-          >
-            Test Suite
           </button>
           <button
             type="button"
@@ -570,20 +559,31 @@ export default function App() {
           {errorMsg && (
             <div
               role="alert"
-              className="mb-6 flex items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              className="mb-6 flex items-center justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
-              <button
-                type="button"
-                aria-label="Dismiss error"
-                onClick={() => setErrorMsg(null)}
-                className="text-red-500 hover:text-red-700 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {activeLayer === "input" && problemStatement.trim() && !isSynthesizing && (
+                  <button
+                    type="button"
+                    onClick={handleSynthesize}
+                    className="px-2.5 py-1 text-xs font-semibold text-red-800 bg-white border border-red-300 hover:bg-red-100 rounded transition-colors cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Dismiss error"
+                  onClick={() => setErrorMsg(null)}
+                  className="text-red-500 hover:text-red-700 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -594,8 +594,8 @@ export default function App() {
                 <div className="text-sm font-semibold text-slate-900">
                   Executing 8-layer synthesis pipeline
                 </div>
-                <p className="text-xs text-slate-600">
-                  Parsing problem requirements, identifying control structures, compiling intermediate representation, generating multi-language code, and running sandboxed test cases.
+                <p className="text-xs text-slate-600 font-medium">
+                  {synthesisStage}
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                   {[

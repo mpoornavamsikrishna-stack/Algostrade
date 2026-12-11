@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy, Download } from "lucide-react";
 import { CodeBlock } from "./CodeBlock";
+import { ComplexityVisualizer } from "./ComplexityVisualizer";
 import type { CoreLanguageId, SynthesisResult } from "../types/engine";
 
 interface FinalOutputViewProps {
@@ -217,6 +218,15 @@ export function FinalOutputView({
           </div>
         </section>
       </div>
+
+      {/* Interactive Time & Space Complexity Growth Curves */}
+      <ComplexityVisualizer
+        algorithmName={algorithm.selectedAlgorithm}
+        timeComplexity={algorithm.timeComplexity}
+        spaceComplexity={algorithm.spaceComplexity}
+        alternatives={algorithm.alternativesConsidered}
+        compact
+      />
 
       {/* Side-by-side Pseudocode & Source Code */}
       <div className="space-y-4">

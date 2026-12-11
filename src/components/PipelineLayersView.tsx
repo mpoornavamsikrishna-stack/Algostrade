@@ -1,4 +1,5 @@
 import { CodeBlock } from "./CodeBlock";
+import { ComplexityVisualizer } from "./ComplexityVisualizer";
 import type {
   AlgorithmSelectionLayer,
   IntermediateLogicLayer,
@@ -260,6 +261,14 @@ export function AlgorithmSelectionView({
           </div>
         </div>
       </div>
+
+      {/* Interactive Complexity Growth Visualizer */}
+      <ComplexityVisualizer
+        algorithmName={data.selectedAlgorithm}
+        timeComplexity={data.timeComplexity}
+        spaceComplexity={data.spaceComplexity}
+        alternatives={data.alternativesConsidered}
+      />
 
       {/* Data Structures */}
       <section className="space-y-3">

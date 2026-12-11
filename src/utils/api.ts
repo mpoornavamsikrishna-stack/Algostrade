@@ -1,0 +1,230 @@
+function sleepClient(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function extractHtmlTitle(html: string): string {
+  const match = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  return match ? match[1].trim().slice(0, 80) : "";
+}
+
+async function waitForBackendReady(): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const res = await fetch("/api/health", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      });
+      const text = (await res.text()).trim();
+      if (res.ok && text.startsWith("{")) {
+        return;
+      }
+    } catch {
+      // ignore transient network errors while container wakes
+    }
+    await sleepClient(1200);
+  }
+}
+
+class HtmlGatewayResponseError extends Error {
+  status: number;
+  title: string;
+  constructor(status: number, html: string) {
+    const title = extractHtmlTitle(html);
+    super(
+      `The server returned an HTML page instead of API data (HTTP ${status}${
+        title ? ` · "${title}"` : ""
+      }). If your preview session woke from idle or expired, reload the page and try again.`
+    );
+    this.status = status;
+    this.title = title;
+  }
+}
+
+export async function postJson<T>(
+  url: string,
+  payload: unknown,
+  timeoutMs = 120000
+): Promise<T> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      const rawText = await res.text();
+      const trimmed = rawText.trim();
+
+      if (trimmed.startsWith("<")) {
+        throw new HtmlGatewayResponseError(res.status, trimmed);
+      }
+
+      let parsed: unknown = null;
+      if (trimmed) {
+        try {
+          parsed = JSON.parse(trimmed);
+        } catch {
+          throw new Error(
+            `Received an unreadable response from the server (HTTP ${res.status}). Please try again.`
+          );
+        }
+      }
+
+      if (!res.ok) {
+        const errObj = parsed as { error?: string } | null;
+        throw new Error(
+          errObj?.error || `Request failed with HTTP status ${res.status}.`
+        );
+      }
+
+      return parsed as T;
+    } catch (err) {
+      lastError = err;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error(
+          "The request timed out after 120 seconds. Try simplifying the problem description or retrying."
+        );
+      }
+      if (err instanceof HtmlGatewayResponseError && attempt === 0) {
+        await waitForBackendReady();
+        continue;
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  throw lastError;
+}
+
+export async function streamSynthesize<T>(
+  payload: unknown,
+  onStage?: (stage: string) => void,
+  timeoutMs = 120000
+): Promise<T> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetch("/api/synthesize-stream", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      const contentType = res.headers.get("content-type") || "";
+      if (
+        !res.ok ||
+        contentType.includes("application/json") ||
+        contentType.includes("text/html")
+      ) {
+        const rawText = await res.text();
+        const trimmed = rawText.trim();
+        if (trimmed.startsWith("<")) {
+          throw new HtmlGatewayResponseError(res.status, trimmed);
+        }
+        try {
+          const parsedErr = JSON.parse(trimmed) as { error?: string };
+          throw new Error(parsedErr.error || `Request failed (HTTP ${res.status}).`);
+        } catch (e) {
+          if (e instanceof Error && e.message) throw e;
+          throw new Error(`Synthesis failed (HTTP ${res.status}).`);
+        }
+      }
+
+      if (!res.body) {
+        throw new Error("Streaming response body unavailable.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finalResult: T | null = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() ?? "";
+
+        for (const frame of frames) {
+          const lines = frame.split("\n");
+          let eventName = "message";
+          const dataLines: string[] = [];
+
+          for (const line of lines) {
+            if (line.startsWith(":")) continue;
+            if (line.startsWith("event:")) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+
+          if (dataLines.length === 0) continue;
+          const payloadStr = dataLines.join("\n");
+          const parsed = JSON.parse(payloadStr) as Record<string, unknown>;
+
+          if (eventName === "stage" && typeof parsed.message === "string") {
+            onStage?.(parsed.message);
+          } else if (eventName === "error") {
+            throw new Error(
+              typeof parsed.error === "string"
+                ? parsed.error
+                : "Synthesis stream reported an error."
+            );
+          } else if (eventName === "result") {
+            finalResult = parsed as unknown as T;
+          }
+        }
+      }
+
+      if (!finalResult) {
+        throw new Error("Synthesis stream ended without returning a result. Please retry.");
+      }
+
+      return finalResult;
+    } catch (err) {
+      lastError = err;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error(
+          "Synthesis timed out after 120 seconds. Please simplify the problem or retry."
+        );
+      }
+      if (err instanceof HtmlGatewayResponseError && attempt === 0) {
+        onStage?.("Backend waking up — reconnecting to synthesis engine...");
+        await waitForBackendReady();
+        continue;
+      }
+      // If streaming hit an HTML gateway page even after retry, try standard JSON endpoint as final fallback
+      if (err instanceof HtmlGatewayResponseError) {
+        return await postJson<T>("/api/synthesize", payload, timeoutMs);
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  throw lastError;
+}
