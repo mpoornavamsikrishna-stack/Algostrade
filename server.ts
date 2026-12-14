@@ -7,7 +7,23 @@ import vm from "node:vm";
 import { performance } from "node:perf_hooks";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 
-const PORT = Number(process.env.PORT) || 3000;
+function resolveServerPort(): number {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg.startsWith("--port=")) {
+      const p = Number(arg.slice(7));
+      if (Number.isInteger(p) && p > 0) return p;
+    } else if (arg === "--port" && i + 1 < argv.length) {
+      const p = Number(argv[i + 1]);
+      if (Number.isInteger(p) && p > 0) return p;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  return Number.isInteger(envPort) && envPort > 0 ? envPort : 3000;
+}
+
+const PORT = resolveServerPort();
 const app = express();
 
 app.disable("x-powered-by");
@@ -134,16 +150,19 @@ async function generateStructuredWithFallback(params: {
   prompt: string;
   systemInstruction?: string;
   schema: Record<string, unknown>;
+  preferredFlashThinking?: ThinkingLevel;
 }) {
   const ai = getAiClient(60000);
+  const flashThinking = params.preferredFlashThinking ?? ThinkingLevel.MINIMAL;
   const attempts: {
     model: string;
     thinkingLevel: ThinkingLevel;
     timeoutMs: number;
     delayBeforeMs: number;
   }[] = [
-    { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 55000, delayBeforeMs: 0 },
-    { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 55000, delayBeforeMs: 750 },
+    { model: "gemini-3.5-flash-lite", thinkingLevel: flashThinking, timeoutMs: 55000, delayBeforeMs: 0 },
+    { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 55000, delayBeforeMs: 700 },
+    { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 55000, delayBeforeMs: 1600 },
     { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 35000, delayBeforeMs: 400 },
   ];
 
@@ -257,6 +276,12 @@ function executeJavaScriptTests(
     .replace(/^\s*export\s+default\s+/gm, "")
     .replace(/^\s*export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, "");
 
+  // Fallback detection in case the generated JS function name differed slightly from entryFunctionName
+  const detectedFnMatch =
+    cleanedCode.match(/(?:^|\n)\s*function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/) ??
+    cleanedCode.match(/(?:^|\n)\s*(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:\(|[A-Za-z_$])/);
+  const fallbackName = detectedFnMatch?.[1] ?? safeName;
+
   return testCases.slice(0, 25).map((tc) => {
     const start = performance.now();
     try {
@@ -300,10 +325,13 @@ function executeJavaScriptTests(
       const harness = `
         "use strict";
         ${cleanedCode}
-        if (typeof ${safeName} !== "function") {
+        const __targetFn = typeof ${safeName} === "function"
+          ? ${safeName}
+          : (typeof ${fallbackName} === "function" ? ${fallbackName} : null);
+        if (!__targetFn) {
           throw new Error("Entry function '${safeName}' was not defined.");
         }
-        __result = ${safeName}(...__args);
+        __result = __targetFn(...__args);
       `;
 
       vm.runInContext(harness, context, { timeout: 500 });
@@ -682,6 +710,7 @@ ${constraintsHint ? `Constraints: ${constraintsHint}\n` : ""}Optimization Target
     prompt: corePrompt,
     systemInstruction: coreSystemInstruction,
     schema: corePipelineSchema,
+    preferredFlashThinking: ThinkingLevel.LOW,
   })) as {
     analysis: Record<string, unknown>;
     logic: Record<string, unknown>;

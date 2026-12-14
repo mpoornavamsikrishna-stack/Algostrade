@@ -1,5 +1,6 @@
 import { CodeBlock } from "./CodeBlock";
 import { ComplexityVisualizer } from "./ComplexityVisualizer";
+import { formatOpsCount, parseComplexity } from "../utils/complexity";
 import type {
   AlgorithmSelectionLayer,
   IntermediateLogicLayer,
@@ -228,6 +229,26 @@ export function AlgorithmSelectionView({
 }: {
   data: AlgorithmSelectionLayer;
 }) {
+  const scaleBenchmarks = [10, 100, 1000, 10000];
+  const comparisonRows = [
+    {
+      name: data.selectedAlgorithm,
+      isSelected: true,
+      timeNotation: data.timeComplexity,
+      spaceNotation: data.spaceComplexity,
+      parsedTime: parseComplexity(data.timeComplexity),
+      parsedSpace: parseComplexity(data.spaceComplexity),
+    },
+    ...data.alternativesConsidered.map((alt) => ({
+      name: alt.name,
+      isSelected: false,
+      timeNotation: alt.timeComplexity,
+      spaceNotation: alt.spaceComplexity,
+      parsedTime: parseComplexity(alt.timeComplexity),
+      parsedSpace: parseComplexity(alt.spaceComplexity),
+    })),
+  ];
+
   return (
     <div className="space-y-8">
       <div className="border-b border-slate-200 pb-5">
@@ -269,6 +290,78 @@ export function AlgorithmSelectionView({
         spaceComplexity={data.spaceComplexity}
         alternatives={data.alternativesConsidered}
       />
+
+      {/* At-Scale Growth Comparison Table */}
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">
+            At-Scale Time &amp; Space Projection Matrix
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Estimated relative time operations (T) and memory units (S) across benchmark input sizes n.
+          </p>
+        </div>
+        <div className="border border-slate-200 rounded-lg bg-white overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <th className="py-2.5 px-4">Algorithm</th>
+                <th className="py-2.5 px-4">Asymptotic Bounds</th>
+                {scaleBenchmarks.map((nVal) => (
+                  <th
+                    key={nVal}
+                    className="py-2.5 px-4 text-right font-mono tabular-nums whitespace-nowrap"
+                  >
+                    n = {nVal.toLocaleString()}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {comparisonRows.map((row, idx) => (
+                <tr
+                  key={idx}
+                  className={
+                    row.isSelected
+                      ? "bg-blue-50/35 align-top"
+                      : "hover:bg-slate-50/70 align-top"
+                  }
+                >
+                  <td className="py-3 px-4">
+                    <div className="font-semibold text-slate-900">
+                      {row.name}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                      {row.isSelected ? "Selected Approach" : "Evaluated Alternative"}
+                    </div>
+                  </td>
+                  <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
+                    <div className="text-blue-700">
+                      T: {row.timeNotation}
+                    </div>
+                    <div className="mt-0.5 text-emerald-700">
+                      S: {row.spaceNotation}
+                    </div>
+                  </td>
+                  {scaleBenchmarks.map((nVal) => (
+                    <td
+                      key={nVal}
+                      className="py-3 px-4 text-right font-mono text-xs tabular-nums whitespace-nowrap"
+                    >
+                      <div className="text-slate-900">
+                        {formatOpsCount(row.parsedTime.evaluate(nVal))} ops
+                      </div>
+                      <div className="mt-0.5 text-slate-500">
+                        {formatOpsCount(row.parsedSpace.evaluate(nVal))} units
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Data Structures */}
       <section className="space-y-3">

@@ -236,23 +236,52 @@ export function formatInputN(n: number): string {
 export const REFERENCE_COMPLEXITIES: {
   id: string;
   label: string;
+  defaultEnabled: boolean;
+  color: string;
   evaluate: (n: number) => number;
 }[] = [
-  { id: "ref_1", label: "O(1)", evaluate: () => 1 },
+  { id: "ref_1", label: "O(1)", defaultEnabled: true, color: "#64748B", evaluate: () => 1 },
   {
     id: "ref_logn",
     label: "O(log n)",
+    defaultEnabled: true,
+    color: "#0891B2",
     evaluate: (n) => Math.max(1, Math.log2(Math.max(2, n))),
   },
-  { id: "ref_n", label: "O(n)", evaluate: (n) => Math.max(1, n) },
+  {
+    id: "ref_sqrtn",
+    label: "O(√n)",
+    defaultEnabled: false,
+    color: "#0D9488",
+    evaluate: (n) => Math.sqrt(Math.max(1, n)),
+  },
+  { id: "ref_n", label: "O(n)", defaultEnabled: true, color: "#6366F1", evaluate: (n) => Math.max(1, n) },
   {
     id: "ref_nlogn",
     label: "O(n log n)",
+    defaultEnabled: true,
+    color: "#8B5CF6",
     evaluate: (n) => Math.max(1, n) * Math.max(1, Math.log2(Math.max(2, n))),
   },
   {
     id: "ref_n2",
     label: "O(n²)",
+    defaultEnabled: true,
+    color: "#E11D48",
     evaluate: (n) => Math.pow(Math.max(1, n), 2),
+  },
+  {
+    id: "ref_n3",
+    label: "O(n³)",
+    defaultEnabled: false,
+    color: "#BE123C",
+    evaluate: (n) => Math.pow(Math.max(1, n), 3),
+  },
+  {
+    id: "ref_2n",
+    label: "O(2ⁿ)",
+    defaultEnabled: false,
+    color: "#9F1239",
+    evaluate: (n) => clampVal(Math.pow(2, Math.min(n, 50))),
   },
 ];

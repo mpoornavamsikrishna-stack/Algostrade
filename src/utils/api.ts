@@ -40,6 +40,52 @@ class HtmlGatewayResponseError extends Error {
   }
 }
 
+function parseSseFrames<T>(
+  frames: string[],
+  onStage?: (stage: string) => void
+): T | null {
+  let finalResult: T | null = null;
+
+  for (const frame of frames) {
+    if (!frame.trim()) continue;
+    const lines = frame.split("\n");
+    let eventName = "message";
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith(":")) continue;
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) continue;
+    const payloadStr = dataLines.join("\n");
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(payloadStr) as Record<string, unknown>;
+    } catch {
+      throw new Error("Received an incomplete synthesis frame. Please retry.");
+    }
+
+    if (eventName === "stage" && typeof parsed.message === "string") {
+      onStage?.(parsed.message);
+    } else if (eventName === "error") {
+      throw new Error(
+        typeof parsed.error === "string"
+          ? parsed.error
+          : "Synthesis stream reported an error."
+      );
+    } else if (eventName === "result") {
+      finalResult = parsed as unknown as T;
+    }
+  }
+
+  return finalResult;
+}
+
 export async function postJson<T>(
   url: string,
   payload: unknown,
@@ -141,13 +187,16 @@ export async function streamSynthesize<T>(
         if (trimmed.startsWith("<")) {
           throw new HtmlGatewayResponseError(res.status, trimmed);
         }
+        let parsedErrMsg = "";
         try {
           const parsedErr = JSON.parse(trimmed) as { error?: string };
-          throw new Error(parsedErr.error || `Request failed (HTTP ${res.status}).`);
-        } catch (e) {
-          if (e instanceof Error && e.message) throw e;
-          throw new Error(`Synthesis failed (HTTP ${res.status}).`);
+          parsedErrMsg = parsedErr.error || "";
+        } catch {
+          parsedErrMsg = "";
         }
+        throw new Error(
+          parsedErrMsg || `Synthesis failed with HTTP status ${res.status}.`
+        );
       }
 
       if (!res.body) {
@@ -162,40 +211,22 @@ export async function streamSynthesize<T>(
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
 
         const frames = buffer.split("\n\n");
         buffer = frames.pop() ?? "";
 
-        for (const frame of frames) {
-          const lines = frame.split("\n");
-          let eventName = "message";
-          const dataLines: string[] = [];
+        const maybeResult = parseSseFrames<T>(frames, onStage);
+        if (maybeResult) {
+          finalResult = maybeResult;
+        }
+      }
 
-          for (const line of lines) {
-            if (line.startsWith(":")) continue;
-            if (line.startsWith("event:")) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith("data:")) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-
-          if (dataLines.length === 0) continue;
-          const payloadStr = dataLines.join("\n");
-          const parsed = JSON.parse(payloadStr) as Record<string, unknown>;
-
-          if (eventName === "stage" && typeof parsed.message === "string") {
-            onStage?.(parsed.message);
-          } else if (eventName === "error") {
-            throw new Error(
-              typeof parsed.error === "string"
-                ? parsed.error
-                : "Synthesis stream reported an error."
-            );
-          } else if (eventName === "result") {
-            finalResult = parsed as unknown as T;
-          }
+      // Flush any trailing buffered frame after stream closes
+      if (buffer.trim()) {
+        const trailingResult = parseSseFrames<T>([buffer], onStage);
+        if (trailingResult) {
+          finalResult = trailingResult;
         }
       }
 
@@ -216,7 +247,6 @@ export async function streamSynthesize<T>(
         await waitForBackendReady();
         continue;
       }
-      // If streaming hit an HTML gateway page even after retry, try standard JSON endpoint as final fallback
       if (err instanceof HtmlGatewayResponseError) {
         return await postJson<T>("/api/synthesize", payload, timeoutMs);
       }

@@ -566,6 +566,15 @@ export default function App() {
                 <span>{errorMsg}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {errorMsg.includes("reload the page") && (
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="px-2.5 py-1 text-xs font-semibold text-red-800 bg-white border border-red-300 hover:bg-red-100 rounded transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Reload Page
+                  </button>
+                )}
                 {activeLayer === "input" && problemStatement.trim() && !isSynthesizing && (
                   <button
                     type="button"
