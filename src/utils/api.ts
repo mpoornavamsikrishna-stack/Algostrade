@@ -25,7 +25,7 @@ async function waitForBackendReady(): Promise<void> {
   }
 }
 
-class HtmlGatewayResponseError extends Error {
+export class HtmlGatewayResponseError extends Error {
   status: number;
   title: string;
   constructor(status: number, html: string) {
@@ -40,7 +40,14 @@ class HtmlGatewayResponseError extends Error {
   }
 }
 
-function parseSseFrames<T>(
+export class RequestCancelledError extends Error {
+  constructor(message = "Synthesis cancelled.") {
+    super(message);
+    this.name = "RequestCancelledError";
+  }
+}
+
+export function parseSseFrames<T>(
   frames: string[],
   onStage?: (stage: string) => void
 ): T | null {
@@ -86,16 +93,75 @@ function parseSseFrames<T>(
   return finalResult;
 }
 
+function linkAbortSignals(
+  externalSignal?: AbortSignal,
+  timeoutMs = 165000
+): { signal: AbortSignal; cleanup: () => void; wasTimedOut: () => boolean } {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    wasTimedOut: () => timedOut,
+    cleanup: () => {
+      window.clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    },
+  };
+}
+
+export async function getJson<T>(url: string, timeoutMs = 15000): Promise<T> {
+  const { signal, cleanup } = linkAbortSignals(undefined, timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+    const text = (await res.text()).trim();
+    if (text.startsWith("<")) {
+      throw new HtmlGatewayResponseError(res.status, text);
+    }
+    const parsed = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      throw new Error((parsed as { error?: string } | null)?.error || `HTTP ${res.status}`);
+    }
+    return parsed as T;
+  } finally {
+    cleanup();
+  }
+}
+
 export async function postJson<T>(
   url: string,
   payload: unknown,
-  timeoutMs = 120000
+  timeoutMs = 165000,
+  externalSignal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const { signal, cleanup, wasTimedOut } = linkAbortSignals(
+      externalSignal,
+      timeoutMs
+    );
 
     try {
       const res = await fetch(url, {
@@ -105,7 +171,7 @@ export async function postJson<T>(
           Accept: "application/json",
         },
         body: JSON.stringify(payload),
-        signal: controller.signal,
+        signal,
       });
 
       const rawText = await res.text();
@@ -137,8 +203,13 @@ export async function postJson<T>(
     } catch (err) {
       lastError = err;
       if (err instanceof DOMException && err.name === "AbortError") {
+        if (!wasTimedOut()) {
+          throw new RequestCancelledError();
+        }
         throw new Error(
-          "The request timed out after 120 seconds. Try simplifying the problem description or retrying."
+          `The request timed out after ${Math.round(
+            timeoutMs / 1000
+          )} seconds. Try simplifying the problem description or retrying.`
         );
       }
       if (err instanceof HtmlGatewayResponseError && attempt === 0) {
@@ -147,7 +218,7 @@ export async function postJson<T>(
       }
       throw err;
     } finally {
-      window.clearTimeout(timer);
+      cleanup();
     }
   }
 
@@ -157,13 +228,16 @@ export async function postJson<T>(
 export async function streamSynthesize<T>(
   payload: unknown,
   onStage?: (stage: string) => void,
-  timeoutMs = 120000
+  timeoutMs = 165000,
+  externalSignal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown;
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const { signal, cleanup, wasTimedOut } = linkAbortSignals(
+      externalSignal,
+      timeoutMs
+    );
 
     try {
       const res = await fetch("/api/synthesize-stream", {
@@ -173,7 +247,7 @@ export async function streamSynthesize<T>(
           Accept: "text/event-stream",
         },
         body: JSON.stringify(payload),
-        signal: controller.signal,
+        signal,
       });
 
       const contentType = res.headers.get("content-type") || "";
@@ -222,7 +296,6 @@ export async function streamSynthesize<T>(
         }
       }
 
-      // Flush any trailing buffered frame after stream closes
       if (buffer.trim()) {
         const trailingResult = parseSseFrames<T>([buffer], onStage);
         if (trailingResult) {
@@ -238,8 +311,13 @@ export async function streamSynthesize<T>(
     } catch (err) {
       lastError = err;
       if (err instanceof DOMException && err.name === "AbortError") {
+        if (!wasTimedOut()) {
+          throw new RequestCancelledError();
+        }
         throw new Error(
-          "Synthesis timed out after 120 seconds. Please simplify the problem or retry."
+          `Synthesis timed out after ${Math.round(
+            timeoutMs / 1000
+          )} seconds. Please simplify the problem or retry.`
         );
       }
       if (err instanceof HtmlGatewayResponseError && attempt === 0) {
@@ -248,11 +326,16 @@ export async function streamSynthesize<T>(
         continue;
       }
       if (err instanceof HtmlGatewayResponseError) {
-        return await postJson<T>("/api/synthesize", payload, timeoutMs);
+        return await postJson<T>(
+          "/api/synthesize",
+          payload,
+          timeoutMs,
+          externalSignal
+        );
       }
       throw err;
     } finally {
-      window.clearTimeout(timer);
+      cleanup();
     }
   }
 

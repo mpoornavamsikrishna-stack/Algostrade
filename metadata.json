@@ -1,6 +1,6 @@
 {
   "name": "AlgoSynth Workbench",
-  "description": "An eight-layer algorithmic synthesis engine that transforms any problem statement into formal analysis, logic structures, intermediate representation, pseudocode, multi-language code, and validated test runs.",
+  "description": "An eight-layer algorithmic synthesis workbench for deterministic, pure-function problems with QuickJS sandbox verification and oracle testing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

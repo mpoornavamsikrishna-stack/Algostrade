@@ -3,9 +3,13 @@ import { ComplexityVisualizer } from "./ComplexityVisualizer";
 import { formatOpsCount, parseComplexity } from "../utils/complexity";
 import type {
   AlgorithmSelectionLayer,
+  AlternativeApproach,
+  ArenaBenchmarkEntry,
   IntermediateLogicLayer,
   LogicIdentificationLayer,
+  MeasuredComplexityPoint,
   ProblemAnalysisLayer,
+  SafeScaleLimitReport,
 } from "../types/engine";
 
 /* -------------------------------------------------------------------------- */
@@ -226,8 +230,26 @@ export function LogicIdentificationView({
 
 export function AlgorithmSelectionView({
   data,
+  measuredBenchmarks,
+  arenaBenchmarks,
+  scaleLimit,
+  onMeasureRuntime,
+  onFindScaleLimit,
+  onBenchmarkAlternative,
+  benchmarkingAltName,
+  isMeasuringRuntime,
+  isFindingScaleLimit,
 }: {
   data: AlgorithmSelectionLayer;
+  measuredBenchmarks?: MeasuredComplexityPoint[];
+  arenaBenchmarks?: ArenaBenchmarkEntry[];
+  scaleLimit?: SafeScaleLimitReport;
+  onMeasureRuntime?: () => Promise<void>;
+  onFindScaleLimit?: () => Promise<void>;
+  onBenchmarkAlternative?: (alt: AlternativeApproach) => Promise<void>;
+  benchmarkingAltName?: string | null;
+  isMeasuringRuntime?: boolean;
+  isFindingScaleLimit?: boolean;
 }) {
   const scaleBenchmarks = [10, 100, 1000, 10000];
   const comparisonRows = [
@@ -289,6 +311,13 @@ export function AlgorithmSelectionView({
         timeComplexity={data.timeComplexity}
         spaceComplexity={data.spaceComplexity}
         alternatives={data.alternativesConsidered}
+        measuredBenchmarks={measuredBenchmarks}
+        arenaBenchmarks={arenaBenchmarks}
+        scaleLimit={scaleLimit}
+        onMeasureRuntime={onMeasureRuntime}
+        onFindScaleLimit={onFindScaleLimit}
+        isMeasuringRuntime={isMeasuringRuntime}
+        isFindingScaleLimit={isFindingScaleLimit}
       />
 
       {/* At-Scale Growth Comparison Table */}
@@ -398,9 +427,16 @@ export function AlgorithmSelectionView({
 
       {/* Alternatives Comparison */}
       <section className="space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Alternative Approaches Evaluated
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Alternative Approaches Evaluated
+          </h3>
+          {onBenchmarkAlternative && (
+            <span className="text-xs text-slate-500">
+              Compile any alternative into JS to benchmark head-to-head in QuickJS above
+            </span>
+          )}
+        </div>
         <div className="border border-slate-200 rounded-lg bg-white overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
@@ -409,25 +445,54 @@ export function AlgorithmSelectionView({
                 <th className="py-2.5 px-4">Time</th>
                 <th className="py-2.5 px-4">Space</th>
                 <th className="py-2.5 px-4">Trade-Off Analysis</th>
+                {onBenchmarkAlternative && (
+                  <th className="py-2.5 px-4 text-right">Arena</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {data.alternativesConsidered.map((alt, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/70 align-top">
-                  <td className="py-3 px-4 font-medium text-slate-900">
-                    {alt.name}
-                  </td>
-                  <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                    {alt.timeComplexity}
-                  </td>
-                  <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                    {alt.spaceComplexity}
-                  </td>
-                  <td className="py-3 px-4 text-xs text-slate-600 leading-relaxed">
-                    {alt.tradeOff}
-                  </td>
-                </tr>
-              ))}
+              {data.alternativesConsidered.map((alt, idx) => {
+                const alreadyBenchmarked = arenaBenchmarks?.some(
+                  (b) => b.name === alt.name
+                );
+                const isRunningThis = benchmarkingAltName === alt.name;
+                return (
+                  <tr key={idx} className="hover:bg-slate-50/70 align-top">
+                    <td className="py-3 px-4 font-medium text-slate-900">
+                      {alt.name}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                      {alt.timeComplexity}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                      {alt.spaceComplexity}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 leading-relaxed">
+                      {alt.tradeOff}
+                    </td>
+                    {onBenchmarkAlternative && (
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={Boolean(benchmarkingAltName)}
+                          onClick={() => void onBenchmarkAlternative(alt)}
+                          className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer disabled:opacity-50 ${
+                            alreadyBenchmarked
+                              ? "border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {isRunningThis
+                            ? "Compiling..."
+                            : alreadyBenchmarked
+                            ? "Re-Benchmark"
+                            : "Arena Benchmark"}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1,0 +1,38 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - SANDBOX_API_URL=http://piston:2000/api/v2/execute
+    depends_on:
+      - piston
+    networks:
+      - app_net
+      - sandbox_net
+    restart: unless-stopped
+
+  piston:
+    image: ghcr.io/engineer-man/piston:latest
+    container_name: algosynth-piston
+    privileged: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: "1.0"
+    networks:
+      - sandbox_net
+    restart: unless-stopped
+
+networks:
+  app_net:
+    driver: bridge
+  sandbox_net:
+    driver: bridge
+    internal: true

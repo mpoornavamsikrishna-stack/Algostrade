@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { AlternativeApproach } from "../types/engine";
+import type {
+  AlternativeApproach,
+  ArenaBenchmarkEntry,
+  MeasuredComplexityPoint,
+  SafeScaleLimitReport,
+} from "../types/engine";
 import {
   REFERENCE_COMPLEXITIES,
   formatInputN,
@@ -13,6 +18,13 @@ interface ComplexityVisualizerProps {
   timeComplexity: string;
   spaceComplexity: string;
   alternatives?: AlternativeApproach[];
+  measuredBenchmarks?: MeasuredComplexityPoint[];
+  arenaBenchmarks?: ArenaBenchmarkEntry[];
+  scaleLimit?: SafeScaleLimitReport;
+  onMeasureRuntime?: () => Promise<void>;
+  onFindScaleLimit?: () => Promise<void>;
+  isMeasuringRuntime?: boolean;
+  isFindingScaleLimit?: boolean;
   compact?: boolean;
 }
 
@@ -41,6 +53,13 @@ export function ComplexityVisualizer({
   timeComplexity,
   spaceComplexity,
   alternatives = [],
+  measuredBenchmarks = [],
+  arenaBenchmarks = [],
+  scaleLimit,
+  onMeasureRuntime,
+  onFindScaleLimit,
+  isMeasuringRuntime = false,
+  isFindingScaleLimit = false,
   compact = false,
 }: ComplexityVisualizerProps) {
   const parsedTime = useMemo(() => parseComplexity(timeComplexity), [timeComplexity]);
@@ -87,6 +106,7 @@ export function ComplexityVisualizer({
     return init;
   });
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [telemetryMetric, setTelemetryMetric] = useState<"duration" | "ops" | "memory">("ops");
 
   // Sync maxN and alternative toggles when algorithm props change
   useEffect(() => {
@@ -439,11 +459,11 @@ export function ComplexityVisualizer({
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
-            Interactive Time &amp; Space Growth Comparison
+            Theoretical Big-O Curves &amp; Complexity Comparison
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Compare {algorithmName} ({timeComplexity} time · {spaceComplexity} space) against
-            alternative approaches and canonical Big-O bounds
+            Asymptotic curves plot parsed Big-O expressions ({timeComplexity} time · {spaceComplexity} space) for{" "}
+            {algorithmName}, not raw execution timings
             {(parsedTime.hasSecondaryVariables || parsedSpace.hasSecondaryVariables) &&
               " (secondary parameters normalized to n)"}
           </p>
@@ -936,6 +956,271 @@ export function ComplexityVisualizer({
           </div>
         </div>
       </div>
+
+      {/* Measured Empirical Runtime, Ops & Memory (QuickJS-WASM) */}
+      {(measuredBenchmarks.length > 0 || onMeasureRuntime || onFindScaleLimit) && (
+        <div className="border-t border-slate-200 pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-semibold text-slate-900">
+                Empirical Sandbox Telemetry (QuickJS WASM)
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                Hardware-independent loop/call operation counts, QuickJS heap bytes, and wall-clock execution across growing inputs.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {measuredBenchmarks.length > 0 && (
+                <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+                  {(
+                    [
+                      { id: "ops", label: "Op Count" },
+                      { id: "memory", label: "Memory (KB)" },
+                      { id: "duration", label: "Time (ms)" },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setTelemetryMetric(m.id)}
+                      className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                        telemetryMetric === m.id
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {onFindScaleLimit && (
+                <button
+                  type="button"
+                  disabled={isFindingScaleLimit || isMeasuringRuntime}
+                  onClick={onFindScaleLimit}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  {isFindingScaleLimit ? "Probing Limit..." : "Find Safe Input Limit"}
+                </button>
+              )}
+              {onMeasureRuntime && (
+                <button
+                  type="button"
+                  disabled={isMeasuringRuntime || isFindingScaleLimit}
+                  onClick={onMeasureRuntime}
+                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  {isMeasuringRuntime ? "Benchmarking..." : "Re-measure"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {scaleLimit && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong className="text-slate-900">Safe Scale Ceiling:</strong>{" "}
+                {scaleLimit.note}
+              </span>
+              <span className="font-mono tabular-nums text-slate-600">
+                {scaleLimit.peakOpsCount.toLocaleString()} ops ·{" "}
+                {(scaleLimit.peakMemoryBytes / 1024).toFixed(1)} KB
+              </span>
+            </div>
+          )}
+
+          {measuredBenchmarks.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {measuredBenchmarks.map((pt) => {
+                const metricVal =
+                  telemetryMetric === "ops"
+                    ? pt.opsCount ?? 0
+                    : telemetryMetric === "memory"
+                    ? (pt.memoryBytes ?? 0) / 1024
+                    : pt.durationMs;
+                const maxVal = Math.max(
+                  0.01,
+                  ...measuredBenchmarks.map((p) =>
+                    telemetryMetric === "ops"
+                      ? p.opsCount ?? 0
+                      : telemetryMetric === "memory"
+                      ? (p.memoryBytes ?? 0) / 1024
+                      : p.durationMs
+                  )
+                );
+                const pct = Math.max(8, Math.round((metricVal / maxVal) * 100));
+                const formatted =
+                  telemetryMetric === "ops"
+                    ? `${(pt.opsCount ?? 0).toLocaleString()} ops`
+                    : telemetryMetric === "memory"
+                    ? `${((pt.memoryBytes ?? 0) / 1024).toFixed(1)} KB`
+                    : `${pt.durationMs.toFixed(3)} ms`;
+                return (
+                  <div
+                    key={pt.n}
+                    className="border border-slate-200 rounded-md px-3 py-2 bg-slate-50/70"
+                  >
+                    <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                      n = {pt.n}
+                    </div>
+                    <div className="mt-0.5 text-xs font-mono font-semibold text-slate-900 tabular-nums">
+                      {formatted}
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full bg-slate-200 rounded overflow-hidden">
+                      <div
+                        className="h-full bg-blue-600 rounded"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Empirical scaling unavailable for scalar-only inputs; click Re-measure after editing test inputs.
+            </p>
+          )}
+
+          {/* Head-to-Head Algorithm Arena (Selected vs Benchmarked Alternatives) */}
+          {arenaBenchmarks.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h5 className="text-xs font-semibold text-slate-900">
+                    Head-to-Head Algorithm Arena (Measured in QuickJS)
+                  </h5>
+                  <p className="text-[11px] text-slate-500">
+                    Side-by-side empirical operations, memory allocation, and pass rates comparing {algorithmName} against compiled alternative approaches.
+                  </p>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded-md overflow-x-auto bg-white">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+                      <th className="py-2 px-3">Implementation</th>
+                      <th className="py-2 px-3">Bounds</th>
+                      <th className="py-2 px-3">Tests</th>
+                      {measuredBenchmarks.slice(0, 6).map((pt) => (
+                        <th
+                          key={`hdr_${pt.n}`}
+                          className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap"
+                        >
+                          n = {pt.n}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    <tr className="bg-blue-50/35">
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                        {algorithmName} (Selected)
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                        {timeComplexity} · {spaceComplexity}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-emerald-700 whitespace-nowrap">
+                        Primary
+                      </td>
+                      {measuredBenchmarks.slice(0, 6).map((pt) => (
+                        <td
+                          key={`sel_${pt.n}`}
+                          className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap"
+                        >
+                          {telemetryMetric === "ops"
+                            ? `${(pt.opsCount ?? 0).toLocaleString()} ops`
+                            : telemetryMetric === "memory"
+                            ? `${((pt.memoryBytes ?? 0) / 1024).toFixed(1)} KB`
+                            : `${pt.durationMs.toFixed(2)} ms`}
+                        </td>
+                      ))}
+                    </tr>
+                    {arenaBenchmarks.map((entry, idx) => {
+                      const color = ALT_COLORS[idx % ALT_COLORS.length];
+                      const maxSelOps =
+                        measuredBenchmarks[measuredBenchmarks.length - 1]?.opsCount ?? 0;
+                      const maxAltPt =
+                        entry.measuredBenchmarks.find(
+                          (p) =>
+                            p.n ===
+                            measuredBenchmarks[measuredBenchmarks.length - 1]?.n
+                        ) ??
+                        entry.measuredBenchmarks[entry.measuredBenchmarks.length - 1];
+                      const speedup =
+                        maxSelOps > 0 && (maxAltPt?.opsCount ?? 0) > 0
+                          ? (maxAltPt!.opsCount! / maxSelOps).toFixed(1)
+                          : null;
+
+                      return (
+                        <tr key={entry.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3 font-medium text-slate-900">
+                            <span className="inline-flex items-center gap-2">
+                              <span
+                                className="inline-block w-2.5 h-2.5 rounded-xs shrink-0"
+                                style={{ backgroundColor: color }}
+                              />
+                              <span>{entry.name}</span>
+                            </span>
+                            {speedup && Number(speedup) >= 1.2 && (
+                              <span className="ml-2 text-[10px] font-mono text-amber-700">
+                                ({speedup}× ops vs selected)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
+                            {entry.timeComplexity} · {entry.spaceComplexity}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 font-mono whitespace-nowrap ${
+                              entry.passedCount === entry.totalCount
+                                ? "text-emerald-700"
+                                : "text-amber-700"
+                            }`}
+                          >
+                            {entry.passedCount}/{entry.totalCount}
+                          </td>
+                          {measuredBenchmarks.slice(0, 6).map((pt) => {
+                            const matchedPt = entry.measuredBenchmarks.find(
+                              (m) => m.n === pt.n
+                            );
+                            if (!matchedPt) {
+                              return (
+                                <td
+                                  key={`${entry.id}_${pt.n}`}
+                                  className="py-2.5 px-3 text-right font-mono text-slate-400 whitespace-nowrap"
+                                >
+                                  timeout
+                                </td>
+                              );
+                            }
+                            const valText =
+                              telemetryMetric === "ops"
+                                ? `${(matchedPt.opsCount ?? 0).toLocaleString()} ops`
+                                : telemetryMetric === "memory"
+                                ? `${((matchedPt.memoryBytes ?? 0) / 1024).toFixed(1)} KB`
+                                : `${matchedPt.durationMs.toFixed(2)} ms`;
+                            return (
+                              <td
+                                key={`${entry.id}_${pt.n}`}
+                                className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap"
+                              >
+                                {valText}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

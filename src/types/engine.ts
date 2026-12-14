@@ -138,6 +138,13 @@ export interface TestCaseSpec {
   explanation: string;
 }
 
+export type OracleStatus =
+  | 'matched'
+  | 'mismatch'
+  | 'oracle_error'
+  | 'oracle_timeout'
+  | 'not_checked';
+
 export interface TestExecutionResult {
   id: string;
   name: string;
@@ -147,14 +154,141 @@ export interface TestExecutionResult {
   expectedOutputJson: string;
   durationMs: number;
   error?: string;
+  oracleOutputJson?: string;
+  oracleStatus?: OracleStatus;
+}
+
+export interface LanguageVerificationStatus {
+  language: string;
+  status: 'verified' | 'failed' | 'unverified';
+  sandboxEngine: string;
+  passedCount?: number;
+  totalCount?: number;
+  note: string;
+  results?: TestExecutionResult[];
+}
+
+export interface MeasuredComplexityPoint {
+  n: number;
+  durationMs: number;
+  opsCount?: number;
+  memoryBytes?: number;
+}
+
+export interface SafeScaleLimitReport {
+  maxSafeN: number;
+  peakDurationMs: number;
+  peakOpsCount: number;
+  peakMemoryBytes: number;
+  limitingFactor: 'passed_max_scale' | 'time_limit' | 'memory_limit' | 'scalar_only' | 'error';
+  note: string;
+}
+
+export interface MutantOutcome {
+  id: string;
+  mutationType: string;
+  originalSnippet: string;
+  mutatedSnippet: string;
+  killed: boolean;
+  killedByTest?: string;
+  error?: string;
+}
+
+export interface MutationTestReport {
+  totalMutants: number;
+  killedCount: number;
+  survivedCount: number;
+  mutationScorePct: number;
+  mutants: MutantOutcome[];
+}
+
+export interface InvariantExecutionOutcome {
+  id: string;
+  label: string;
+  predicateJs: string;
+  passed: boolean;
+  checkedCount: number;
+  failingTestName?: string;
+  error?: string;
+}
+
+export interface ExecutionTraceStep {
+  stepIndex: number;
+  lineNumber: number;
+  event: 'call' | 'loop' | 'branch' | 'step' | 'return';
+  summary: string;
+  variables: Record<string, string>;
+}
+
+export interface ExecutionTraceResult {
+  testId?: string;
+  testName: string;
+  entryFunctionName: string;
+  inputArgsJson: string;
+  outputJson: string;
+  error?: string;
+  truncated: boolean;
+  steps: ExecutionTraceStep[];
+}
+
+export interface FuzzCounterexample {
+  iteration: number;
+  inputArgsJson: string;
+  candidateOutputJson: string;
+  oracleOutputJson: string;
+  error?: string;
+}
+
+export interface DifferentialFuzzReport {
+  totalRuns: number;
+  passedRuns: number;
+  failedRuns: number;
+  elapsedMs: number;
+  counterexamples: FuzzCounterexample[];
+  note: string;
+}
+
+export interface ArenaBenchmarkEntry {
+  id: string;
+  name: string;
+  timeComplexity: string;
+  spaceComplexity: string;
+  javascriptCode: string;
+  passedCount: number;
+  totalCount: number;
+  measuredBenchmarks: MeasuredComplexityPoint[];
+}
+
+export interface SubProblemSuggestion {
+  id: string;
+  title: string;
+  problemStatement: string;
+  constraintsHint: string;
+  optimizationGoal: string;
+}
+
+export interface ScopeCheckResult {
+  isOutOfScope: boolean;
+  reason?: string;
+  subProblems: SubProblemSuggestion[];
 }
 
 export interface ValidationLayer {
   entryFunctionName: string;
+  referenceJs?: string;
+  oracleSource?: 'independent_reference_and_spec' | 'spec_only';
+  repairAttempts?: number;
+  repairSummary?: string;
   testCases: TestCaseSpec[];
   performanceNotes: string;
   invariantChecks: string[];
   executionResults?: TestExecutionResult[];
+  languageStatuses?: LanguageVerificationStatus[];
+  measuredBenchmarks?: MeasuredComplexityPoint[];
+  scaleLimit?: SafeScaleLimitReport;
+  mutationReport?: MutationTestReport;
+  fuzzReport?: DifferentialFuzzReport;
+  arenaBenchmarks?: ArenaBenchmarkEntry[];
 }
 
 export interface SynthesisResult {
@@ -167,4 +301,33 @@ export interface SynthesisResult {
   ilr: IntermediateLogicLayer;
   code: CodeGenerationLayer;
   validation: ValidationLayer;
+  meta?: {
+    provider: string;
+    model: string;
+    sandboxEngine: string;
+    clarificationsApplied?: string[];
+    sourceMode?: 'problem' | 'decompiled';
+  };
+}
+
+export interface ClarificationQuestion {
+  id: string;
+  question: string;
+  suggestedDefault: string;
+}
+
+export interface ClarificationResult {
+  isClear: boolean;
+  questions: ClarificationQuestion[];
+  inferredAssumptions: string[];
+  scopeWarning?: string;
+}
+
+export interface CapabilitiesInfo {
+  provider: string;
+  primaryModel: string;
+  fallbackModel: string;
+  sandboxMode: 'piston' | 'quickjs-wasm';
+  supportedExecutionLanguages: string[];
+  authRequired: boolean;
 }
