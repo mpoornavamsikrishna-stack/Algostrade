@@ -1,10 +1,11 @@
 # AlgoSynth Workbench
 
 [![CI](https://github.com/mpoornavamsikrishna-stack/Algostrade/actions/workflows/ci.yml/badge.svg)](https://github.com/mpoornavamsikrishna-stack/Algostrade/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-0f172a.svg)](https://mpoornavamsikrishna-stack.github.io/Algostrade/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node >=22.18](https://img.shields.io/badge/node-%3E%3D22.18-339933.svg)](https://nodejs.org/)
 
-AlgoSynth Workbench is an eight-layer algorithmic synthesis and verification workbench. Given a natural-language specification (or existing source code to reverse-engineer), it formalizes typed inputs and constraints, extracts control-flow constructs and data structures, compiles a language-independent Intermediate Logic Representation (ILR), generates multi-language implementations, and executes live verification inside isolated WebAssembly sandboxes cross-checked against an independent brute-force reference oracle.
+AlgoSynth Workbench (repository: [`mpoornavamsikrishna-stack/Algostrade`](https://github.com/mpoornavamsikrishna-stack/Algostrade)) is an eight-layer algorithmic synthesis and verification workbench. Given a natural-language specification (or existing source code to reverse-engineer), it formalizes typed inputs and constraints, extracts control-flow constructs and data structures, compiles a language-independent Intermediate Logic Representation (ILR), generates multi-language implementations, and executes live verification inside isolated WebAssembly sandboxes cross-checked against an independent brute-force reference oracle.
 
 ![AlgoSynth Workbench demo walkthrough](./docs/demo.gif)
 

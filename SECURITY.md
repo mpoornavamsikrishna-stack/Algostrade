@@ -12,9 +12,8 @@ AlgoSynth Workbench executes untrusted and model-generated algorithmic code, so 
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, report them privately via one of the following channels:
+Instead, report them privately via:
 - **GitHub Private Vulnerability Reporting:** Use the *Security → Report a vulnerability* tab on `https://github.com/mpoornavamsikrishna-stack/Algostrade/security/advisories/new`.
-- **Direct contact:** Update this line with your maintainer security email before publishing publicly.
 
 Please include:
 1. A concise description of the vulnerability and impact.
