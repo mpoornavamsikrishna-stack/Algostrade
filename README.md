@@ -6,7 +6,9 @@
 
 AlgoSynth Workbench is an eight-layer algorithmic synthesis and verification workbench. Given a natural-language specification (or existing source code to reverse-engineer), it formalizes typed inputs and constraints, extracts control-flow constructs and data structures, compiles a language-independent Intermediate Logic Representation (ILR), generates multi-language implementations, and executes live verification inside isolated WebAssembly sandboxes cross-checked against an independent brute-force reference oracle.
 
-> **Demo:** Add a 30–60 second GIF or video here showing *Problem Input → Complexity & Arena Benchmark → Step-Through Execution Trace → Differential Fuzzing & Python WASM → Snapshot Export*.
+![AlgoSynth Workbench demo walkthrough](./docs/demo.gif)
+
+*Walkthrough of the Coin Change synthesis pipeline: problem analysis, control-flow constructs, Big-O curves & QuickJS telemetry, ILR pseudocode, multi-language code generation, QuickJS verification, and final export.*
 
 ## Key Capabilities
 
