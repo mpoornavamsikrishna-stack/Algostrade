@@ -2,7 +2,32 @@
   "name": "algosynth-workbench",
   "private": true,
   "version": "1.0.0",
+  "description": "Eight-layer algorithmic synthesis and verification workbench with QuickJS WASM sandboxing, independent brute-force oracle testing, execution tracing, differential fuzzing, and browser Pyodide Python verification.",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench.git"
+  },
+  "homepage": "https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/issues"
+  },
+  "keywords": [
+    "algorithms",
+    "code-synthesis",
+    "quickjs",
+    "wasm",
+    "pyodide",
+    "differential-fuzzing",
+    "mutation-testing",
+    "typescript",
+    "react",
+    "vite"
+  ],
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production node server.ts",
@@ -30,14 +55,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

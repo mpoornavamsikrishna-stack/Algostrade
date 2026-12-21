@@ -1,0 +1,38 @@
+name: Bug Report
+description: Report a bug, crash, or incorrect test/oracle behavior in AlgoSynth Workbench.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear summary of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include the problem statement or minimal input JSON if relevant.
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Runtime environment
+      options:
+        - Local Node.js (npm run dev)
+        - Production Node.js (npm start)
+        - Docker Compose + Piston
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Configured LLM provider & model
+      placeholder: e.g., gemini / gemini-3.5-flash-lite
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output or logs
+      render: text

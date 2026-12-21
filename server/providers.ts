@@ -375,11 +375,11 @@ class GeminiProvider implements LLMProvider {
     if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
       throw new HttpStatusError(
         500,
-        "GEMINI_API_KEY is not configured. Set it in your environment or Settings > Secrets."
+        "GEMINI_API_KEY is not configured. Set it in your environment or .env file."
       );
     }
 
-    const userAgent = (process.env.GEMINI_USER_AGENT || "aistudio-build").trim();
+    const userAgent = (process.env.GEMINI_USER_AGENT || "algosynth-workbench").trim();
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {

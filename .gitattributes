@@ -1,0 +1,7 @@
+# Exclude local workspace and development-only files from release archives
+.aistudio export-ignore
+metadata.json export-ignore
+.github export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+tests export-ignore
