@@ -7,8 +7,8 @@ Thank you for contributing to AlgoSynth Workbench. Contributions of all sizes—
 Prerequisites: **Node.js >= 22.18** and **npm** (optional: **Docker** for testing the Piston container sandbox).
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench.git
-cd algosynth-workbench
+git clone https://github.com/mpoornavamsikrishna-stack/Algostrade.git
+cd Algostrade
 npm ci
 cp .env.example .env
 # Add your LLM provider API key in .env

@@ -1,6 +1,6 @@
 # AlgoSynth Workbench
 
-[![CI](https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/actions/workflows/ci.yml)
+[![CI](https://github.com/mpoornavamsikrishna-stack/Algostrade/actions/workflows/ci.yml/badge.svg)](https://github.com/mpoornavamsikrishna-stack/Algostrade/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node >=22.18](https://img.shields.io/badge/node-%3E%3D22.18-339933.svg)](https://nodejs.org/)
 
