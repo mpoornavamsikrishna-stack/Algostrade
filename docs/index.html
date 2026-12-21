@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AlgoSynth Workbench — Algorithmic Synthesis &amp; Verification</title>
+    <meta
+      name="description"
+      content="An eight-layer algorithmic synthesis and verification workbench with isolated QuickJS WebAssembly execution, brute-force oracle checks, differential fuzzing, and in-browser Python verification."
+    />
+    <meta property="og:title" content="AlgoSynth Workbench" />
+    <meta
+      property="og:description"
+      content="Formalize problem specifications, inspect Intermediate Logic Representation, generate multi-language code, and verify inside isolated WebAssembly sandboxes."
+    />
+    <meta property="og:image" content="./demo.gif" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --ink: #0f172a;
+        --ink-soft: #475569;
+        --ink-muted: #64748b;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --accent: #0f172a;
+        --blue: #1d4ed8;
+        --code-bg: #0f172a;
+        --code-fg: #e2e8f0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Public Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        margin: 0;
+        line-height: 1.6;
+      }
+
+      h1, h2, h3, h4 {
+        font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        margin: 0;
+        text-wrap: balance;
+      }
+
+      code, pre {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .container {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* Header */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav {
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .brand {
+        font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+        font-weight: 700;
+        font-size: 16px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 14px;
+        color: var(--ink-soft);
+      }
+
+      .nav-links a:hover {
+        color: var(--ink);
+      }
+
+      .nav-cta {
+        display: inline-flex;
+        align-items: center;
+        padding: 8px 14px;
+        background: var(--ink);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+
+      .nav-cta:hover {
+        background: #1e293b;
+      }
+
+      /* Hero */
+      .hero {
+        padding: 56px 0 40px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .eyebrow {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--blue);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 14px;
+      }
+
+      .hero h1 {
+        font-size: clamp(32px, 4.5vw, 48px);
+        max-width: 780px;
+        color: var(--ink);
+      }
+
+      .hero p.lead {
+        margin: 18px 0 0;
+        max-width: 680px;
+        font-size: 17px;
+        color: var(--ink-soft);
+      }
+
+      .hero-actions {
+        margin-top: 28px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 18px;
+        background: var(--ink);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        border-radius: 6px;
+      }
+
+      .btn-primary:hover {
+        background: #1e293b;
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 600;
+        border: 1px solid var(--border-strong);
+        border-radius: 6px;
+      }
+
+      .btn-secondary:hover {
+        background: var(--bg);
+      }
+
+      .demo-frame {
+        margin-top: 40px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: #ffffff;
+      }
+
+      .demo-frame img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .demo-caption {
+        padding: 12px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--bg);
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      /* Sections */
+      section {
+        padding: 56px 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section-head {
+        margin-bottom: 32px;
+      }
+
+      .section-head h2 {
+        font-size: 28px;
+      }
+
+      .section-head p {
+        margin: 8px 0 0;
+        max-width: 640px;
+        color: var(--ink-soft);
+        font-size: 15px;
+      }
+
+      /* Pipeline Grid */
+      .layers-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border-top: 1px solid var(--border);
+        border-left: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .layer-cell {
+        padding: 20px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .layer-num {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        color: var(--ink-muted);
+        margin-bottom: 8px;
+      }
+
+      .layer-cell h3 {
+        font-size: 15px;
+        margin-bottom: 6px;
+      }
+
+      .layer-cell p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      /* Feature List */
+      .features-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+      }
+
+      .feature-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 22px;
+      }
+
+      .feature-card h3 {
+        font-size: 16px;
+        margin-bottom: 8px;
+      }
+
+      .feature-card p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-soft);
+      }
+
+      /* Verification Table */
+      .table-wrap {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 14px;
+      }
+
+      th, td {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      th {
+        background: var(--bg);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--ink-muted);
+      }
+
+      .status-verified {
+        color: #15803d;
+        font-weight: 600;
+      }
+
+      .status-ondemand {
+        color: #1d4ed8;
+        font-weight: 600;
+      }
+
+      .status-unverified {
+        color: #64748b;
+        font-weight: 600;
+      }
+
+      .note {
+        margin-top: 16px;
+        padding: 14px 16px;
+        background: var(--surface);
+        border-left: 3px solid var(--ink);
+        border-top: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+        color: var(--ink-soft);
+      }
+
+      /* Quickstart */
+      .quickstart-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+
+      .code-panel {
+        background: var(--code-bg);
+        color: var(--code-fg);
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid #1e293b;
+      }
+
+      .code-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid #1e293b;
+        font-size: 12px;
+        color: #94a3b8;
+        font-family: "JetBrains Mono", monospace;
+      }
+
+      .copy-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #e2e8f0;
+        font-family: "Public Sans", sans-serif;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        background: #1e293b;
+      }
+
+      .code-panel pre {
+        margin: 0;
+        padding: 16px;
+        font-size: 13px;
+        line-height: 1.65;
+        overflow-x: auto;
+      }
+
+      /* Security Grid */
+      .security-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px 32px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 24px;
+      }
+
+      .security-item h3 {
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+
+      .security-item p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-soft);
+      }
+
+      /* Footer */
+      footer {
+        padding: 32px 0;
+        background: var(--surface);
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .footer-links {
+        display: flex;
+        gap: 20px;
+      }
+
+      .footer-links a:hover {
+        color: var(--ink);
+      }
+
+      @media (max-width: 900px) {
+        .layers-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .features-grid,
+        .quickstart-grid,
+        .security-grid {
+          grid-template-columns: 1fr;
+        }
+        .nav-links {
+          display: none;
+        }
+      }
+
+      @media (max-width: 520px) {
+        .layers-grid {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding: 40px 0 28px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a href="#top" class="brand">AlgoSynth Workbench</a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#pipeline">Pipeline</a>
+          <a href="#verification">Verification</a>
+          <a href="#quickstart">Quickstart</a>
+          <a href="#security">Security</a>
+        </nav>
+        <a
+          href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench"
+          class="nav-cta"
+          data-repo-link=""
+          >View on GitHub</a
+        >
+      </div>
+    </header>
+
+    <main id="top">
+      <div class="hero">
+        <div class="container">
+          <div class="eyebrow">MIT Licensed · v1.0.0 · Node.js &ge; 22.18</div>
+          <h1>Eight-layer algorithmic synthesis and WebAssembly verification.</h1>
+          <p class="lead">
+            Turn natural-language specifications—or pasted source code—into typed constraints,
+            Intermediate Logic Representation, multi-language implementations, and live tests
+            verified in isolated QuickJS and Pyodide WebAssembly sandboxes against an independent
+            brute-force oracle.
+          </p>
+          <div class="hero-actions">
+            <a href="#quickstart" class="btn-primary">Run Locally with Docker</a>
+            <a
+              href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/releases"
+              class="btn-secondary"
+              data-repo-link="/releases"
+              >Releases &amp; Changelog</a
+            >
+          </div>
+
+          <figure class="demo-frame">
+            <img
+              src="./demo.gif"
+              alt="AlgoSynth Workbench walkthrough showing problem analysis, control-flow constructs, Big-O complexity curves, QuickJS telemetry, ILR pseudocode, code generation, verification, and final export."
+            />
+            <figcaption class="demo-caption">
+              Coin Change walkthrough: problem analysis, control-flow extraction, Big-O curves and
+              empirical QuickJS telemetry, ILR pseudocode, multi-language generation, verification,
+              and unified export.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <section id="pipeline">
+        <div class="container">
+          <div class="section-head">
+            <h2>Synthesis Pipeline</h2>
+            <p>
+              Every problem progresses through eight structured stages, from constraint extraction
+              to executable verification and portable exports.
+            </p>
+          </div>
+          <div class="layers-grid">
+            <div class="layer-cell">
+              <div class="layer-num">01</div>
+              <h3>Problem Statement</h3>
+              <p>Natural-language input, reverse code decompiler, and out-of-scope sub-problem extraction.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">02</div>
+              <h3>Problem Analysis</h3>
+              <p>Typed parameters, expected output contracts, invariants, and extracted edge cases.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">03</div>
+              <h3>Logic Identification</h3>
+              <p>Control-flow constructs, decision conditions, branch actions, and termination guarantees.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">04</div>
+              <h3>Algorithm Selection</h3>
+              <p>Big-O curves, empirical QuickJS telemetry, data structures, and head-to-head Arena benchmarks.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">05</div>
+              <h3>Intermediate Logic (ILR)</h3>
+              <p>Language-independent operation graph, state variables, and structured pseudocode.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">06</div>
+              <h3>Code Generation</h3>
+              <p>Python, JavaScript, TypeScript, Java, C++, C, and on-demand target languages from ILR.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">07</div>
+              <h3>Testing &amp; Validation</h3>
+              <p>QuickJS WASM execution, brute-force oracle, step-through trace, fuzzing, and mutation tests.</p>
+            </div>
+            <div class="layer-cell">
+              <div class="layer-num">08</div>
+              <h3>Final Output</h3>
+              <p>Jest/PyTest/CI YAML exports, Markdown reports, ZIP bundles, and .algosynth.json snapshots.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="container">
+          <div class="section-head">
+            <h2>Core Capabilities</h2>
+            <p>Built for inspecting, stress-testing, and proving algorithmic solutions—not just generating code.</p>
+          </div>
+          <div class="features-grid">
+            <div class="feature-card">
+              <h3>Step-Through Execution Trace</h3>
+              <p>Instruments JavaScript inside QuickJS to record line numbers, loop/branch events, and live variable snapshots synced with pseudocode.</p>
+            </div>
+            <div class="feature-card">
+              <h3>Differential Fuzzing</h3>
+              <p>Generates up to 200 constraint-matched random inputs comparing your solution against an independent brute-force reference oracle.</p>
+            </div>
+            <div class="feature-card">
+              <h3>Algorithm Arena Benchmarks</h3>
+              <p>Compiles alternative approaches side-by-side and measures real operation counts, heap bytes, and wall-clock runtime across input sizes.</p>
+            </div>
+            <div class="feature-card">
+              <h3>Browser Python WASM</h3>
+              <p>Runs generated Python code directly in the browser via Pyodide CPython WebAssembly—no external container required for verification.</p>
+            </div>
+            <div class="feature-card">
+              <h3>Out-of-Scope Sub-Problems</h3>
+              <p>Automatically decomposes broad system prompts into 2–3 concrete, pure algorithmic sub-problems ready for synthesis.</p>
+            </div>
+            <div class="feature-card">
+              <h3>Portable Snapshots</h3>
+              <p>Export and reopen complete .algosynth.json runs with benchmarks, traces, and oracle results without spending another LLM call.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="verification">
+        <div class="container">
+          <div class="section-head">
+            <h2>Honest Verification Matrix</h2>
+            <p>Languages are explicitly labeled Unverified unless executed in a real runtime sandbox.</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Language</th>
+                  <th>Execution Engine</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>JavaScript</strong></td>
+                  <td>QuickJS WebAssembly (server-side, isolated, 32 MB memory cap)</td>
+                  <td class="status-verified">Verified by default</td>
+                </tr>
+                <tr>
+                  <td><strong>Python</strong></td>
+                  <td>Pyodide CPython WASM (browser, on demand) or Piston (<code>SANDBOX_API_URL</code>)</td>
+                  <td class="status-ondemand">Verified on demand</td>
+                </tr>
+                <tr>
+                  <td><strong>TypeScript, Java, C++, C</strong></td>
+                  <td>Static ILR-derived output</td>
+                  <td class="status-unverified">Unverified without external sandbox</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note">
+            <strong>Hosting note:</strong> GitHub Pages serves this static documentation site only.
+            Because AlgoSynth Workbench runs an Express backend with server-side LLM API keys and
+            QuickJS WebAssembly execution, self-host it with Docker Compose or Node.js &ge; 22.18.
+          </div>
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <div class="container">
+          <div class="section-head">
+            <h2>Quickstart</h2>
+            <p>Supports Gemini, OpenAI-compatible endpoints, and Anthropic via environment variables.</p>
+          </div>
+          <div class="quickstart-grid">
+            <div class="code-panel">
+              <div class="code-header">
+                <span>Docker Compose + Piston Sandbox</span>
+                <button type="button" class="copy-btn" data-copy="docker-cmd">Copy</button>
+              </div>
+              <pre id="docker-cmd">cp .env.example .env
+# Set GEMINI_API_KEY (or LLM_PROVIDER=openai / anthropic)
+docker compose up --build
+
+# Open http://localhost:3000</pre>
+            </div>
+            <div class="code-panel">
+              <div class="code-header">
+                <span>Local Development (Node.js &ge; 22.18)</span>
+                <button type="button" class="copy-btn" data-copy="node-cmd">Copy</button>
+              </div>
+              <pre id="node-cmd">npm ci
+cp .env.example .env
+npm run dev
+
+# Verify build &amp; sandbox tests
+npm run lint &amp;&amp; npm test &amp;&amp; npm run build</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="security">
+        <div class="container">
+          <div class="section-head">
+            <h2>Security &amp; Privacy</h2>
+            <p>Designed around strict runtime isolation and server-side credential handling.</p>
+          </div>
+          <div class="security-grid">
+            <div class="security-item">
+              <h3>No <code>node:vm</code></h3>
+              <p>JavaScript executes inside QuickJS WebAssembly with a 32 MB memory cap, 512 KB stack cap, interrupt deadlines, and no Node.js globals.</p>
+            </div>
+            <div class="security-item">
+              <h3>Optional Piston Container</h3>
+              <p>Docker Compose runs an internal-only Piston container with dropped Linux capabilities, CPU limits, memory limits, and <code>no-new-privileges</code>.</p>
+            </div>
+            <div class="security-item">
+              <h3>Server-Side Keys Only</h3>
+              <p>Provider credentials remain in server environment variables; no API keys are exposed to the client or collected in the UI.</p>
+            </div>
+            <div class="security-item">
+              <h3>Rate Limits &amp; Local History</h3>
+              <p>Endpoints enforce Zod schema validation, same-origin checks, per-IP rate limits, and optional Bearer token auth. Recent 8 runs stay in <code>localStorage</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <span>AlgoSynth Workbench · MIT License</span>
+        <div class="footer-links">
+          <a
+            href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench"
+            data-repo-link=""
+            >Repository</a
+          >
+          <a
+            href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/issues"
+            data-repo-link="/issues"
+            >Good First Issues</a
+          >
+          <a
+            href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/blob/main/SECURITY.md"
+            data-repo-link="/blob/main/SECURITY.md"
+            >Security</a
+          >
+          <a
+            href="https://github.com/YOUR_GITHUB_USERNAME/algosynth-workbench/blob/main/CONTRIBUTING.md"
+            data-repo-link="/blob/main/CONTRIBUTING.md"
+            >Contributing</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        var host = window.location.hostname;
+        var pathParts = window.location.pathname.split("/").filter(Boolean);
+        if (host.endsWith(".github.io") && pathParts.length > 0) {
+          var owner = host.slice(0, -".github.io".length);
+          var repo = pathParts[0];
+          var base = "https://github.com/" + owner + "/" + repo;
+          document.querySelectorAll("[data-repo-link]").forEach(function (el) {
+            var suffix = el.getAttribute("data-repo-link") || "";
+            el.setAttribute("href", base + suffix);
+          });
+        }
+
+        document.querySelectorAll("[data-copy]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var targetId = btn.getAttribute("data-copy");
+            var el = targetId ? document.getElementById(targetId) : null;
+            if (!el || !navigator.clipboard) return;
+            navigator.clipboard.writeText(el.textContent || "").then(function () {
+              var prev = btn.textContent;
+              btn.textContent = "Copied";
+              setTimeout(function () {
+                btn.textContent = prev;
+              }, 1400);
+            });
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
